@@ -112,7 +112,7 @@
       {% endif %}{% if geometry == 'coverflow' %} data-vvjc-style="coverflow"{% endif %}>
       {% for row in rows %}
         {% set row_id = 'item-' ~ unique_id ~ '-' ~ loop.index %}
-        <div id="{{ row_id }}" class="vvjc-item item-{{ unique_id }}-{{ loop.index }}" role="group" aria-roledescription="{{ 'slide'|t }}" aria-hidden="{{ loop.first ? 'false' : 'true' }}"{% if geometry == 'ring' and not loop.first %} inert{% endif %} tabindex="-1" aria-labelledby="label-{{ row_id }}" {% if background_rgb and not options.disable_background %} style="background-color:{{ background_rgb }}"{% endif %}>
+        <div id="{{ row_id }}" class="vvjc-item item-{{ unique_id }}-{{ loop.index }}" role="group" aria-roledescription="{{ 'slide'|t }}" aria-hidden="{{ loop.first ? 'false' : 'true' }}"{% if not loop.first %} inert{% endif %} tabindex="-1" aria-labelledby="label-{{ row_id }}" {% if background_rgb and not options.disable_background %} style="background-color:{{ background_rgb }}"{% endif %}>
           <div id="label-{{ row_id }}" class="visually-hidden">{{ 'Slide @index of @count'|t({'@index': loop.index, '@count': rows|length}) }}</div>
           {{ row.content }}
         </div>

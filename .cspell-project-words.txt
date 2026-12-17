@@ -2,3 +2,6 @@
 # Terms used in comments
 recalc
 relayout
+coverflow
+deeplink
+vvjc
