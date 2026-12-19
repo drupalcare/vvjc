@@ -1,7 +1,31 @@
-# Project words for cspell (drupal.org CI reads this file by name).
-# Terms used in comments
+#
+(drupal.org
+alaa
+autorun
+by
+CI
+comments
+coverflow
+cspell
+currentcolor
+deeplink
+drupalcode
+file
+for
+haddad
+in
+name).
+nums
+Project
+reads
 recalc
 relayout
-coverflow
-deeplink
+spacebar
+Terms
+this
+upgraders
+used
+vvja
 vvjc
+vvjh
+words
