@@ -64,6 +64,7 @@
   Drupal.vvjc.goToSlide = (identifier, slideIndex) => {
     const el = getElement(identifier);
     if (!el || typeof el.goToSlide !== 'function') {
+      // eslint-disable-next-line no-console
       console.warn(
         `VVJC: Carousel "${identifier}" not found or not yet hydrated`,
       );

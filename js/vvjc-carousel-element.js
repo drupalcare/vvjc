@@ -1229,6 +1229,7 @@
 
     goToSlide(slideIndex) {
       if (slideIndex < 1 || slideIndex > this._cellCount) {
+        // eslint-disable-next-line no-console
         console.warn(
           `VVJC: Invalid slide ${slideIndex}. Must be between 1 and ${this._cellCount}`,
         );
