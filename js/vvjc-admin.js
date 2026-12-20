@@ -16,7 +16,7 @@
    * Toggle deep link identifier field visibility.
    */
   Drupal.behaviors.vvjcDeeplinkToggle = {
-    attach(context, settings) {
+    attach(context) {
       const toggleCheckbox = once(
         'vvjc-deeplink-toggle',
         '[data-vvjc-deeplink-toggle="true"]',
