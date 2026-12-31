@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.1.1] — 2026-12-31
+
+### Fixed
+
+- Accessibility: before the script starts, every slide but the first is out of reach of the keyboard and screen readers in every layout, not only in the ring.
+
 ## [2.1.0] — 2026-11-27
 
 First release from the new `2.1.x` branch. Covers everything since 2.0.3, the last published release.
