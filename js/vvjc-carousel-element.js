@@ -53,12 +53,8 @@
   const CF_MIN_SCALE = 0.3;
 
   function isRTLContext(element) {
-    return (
-      element.closest('[dir="rtl"]') !== null ||
-      document.documentElement.dir === 'rtl' ||
-      document.body.dir === 'rtl' ||
-      getComputedStyle(element).direction === 'rtl'
-    );
+    // Not the page's or an ancestor's `dir`: a nearer one may differ.
+    return getComputedStyle(element).direction === 'rtl';
   }
 
   function debounce(fn, wait) {
@@ -112,6 +108,11 @@
       this._isInViewport = true;
       this._intersectionObserver = null;
       this._lastWidth = 0;
+      // TRUE when the cards were laid out while there was no width to measure.
+      this._layoutPending = false;
+      // TRUE once the address had its turn: a move in the page runs setup
+      // again, but keeps the slide.
+      this._addressRead = false;
 
       // DOM refs.
       this._uniqueId = '';
@@ -138,6 +139,9 @@
     }
 
     onHydrate() {
+      // A listener for a slide change may take the carousel out of the page
+      // during setup; after that `this.signal` is one that nothing aborts.
+      const { signal } = this;
       this._items = this.querySelector('.vvjc-items');
       if (!this._items) {
         return;
@@ -200,6 +204,9 @@
       this._buildCarousel();
       this._setupControls();
       this._initDeepLinking();
+      if (signal.aborted) {
+        return;
+      }
       if (this._features.enableTouchSwipe) {
         this._setupTouch();
       }
@@ -211,10 +218,15 @@
       }
 
       this._updateSlide();
+      if (signal.aborted) {
+        return;
+      }
 
       // Visibility-driven autoplay control.
       this._lastWidth = window.innerWidth;
       if ('IntersectionObserver' in window) {
+        // Off screen until the observer reports, so no timer starts early.
+        this._isInViewport = false;
         this._intersectionObserver = new IntersectionObserver(
           (entries) => {
             this._isInViewport = entries[0].isIntersecting;
@@ -244,32 +256,37 @@
       );
 
       const relayout = () => {
-        if (this._style !== 'coverflow') {
-          // The ring rebuilds its drum from the first slide. A coverflow
-          // lays out from the current card, so it keeps its place.
-          this._currentIndex = 0;
-          this._direction = 1;
-        }
         this._buildCarousel();
         this._updateSlide();
-        this._restartAutoPlay();
+        this._pauseAutoPlay();
+        this._startAutoPlayOnScreen();
       };
       const onResize = debounce(() => {
+        if (signal.aborted) {
+          return;
+        }
         const w = window.innerWidth;
         if (Math.abs(w - this._lastWidth) >= 50) {
           this._lastWidth = w;
           relayout();
         }
       }, 200);
-      if (this._pattern) {
-        watchOwnWidth(this, this.signal, (width) => {
-          const narrow = width < NARROW_WIDTH;
-          if (narrow !== this.classList.contains('vvjc-narrow')) {
-            this.classList.toggle('vvjc-narrow', narrow);
-            relayout();
-          }
-        });
-      }
+      watchOwnWidth(this, this.signal, (width) => {
+        const narrow = width < NARROW_WIDTH;
+        const crossed =
+          this._pattern && narrow !== this.classList.contains('vvjc-narrow');
+        if (crossed) {
+          this.classList.toggle('vvjc-narrow', narrow);
+        }
+        if (this._layoutPending) {
+          // A script set the carousel up, or moved it, inside a closed tab or
+          // accordion. Lay it out now, on the slide it is on.
+          this._buildCarousel();
+          this._updateSlide();
+        } else if (crossed) {
+          relayout();
+        }
+      });
       window.addEventListener('resize', onResize, { signal: this.signal });
       window.addEventListener('orientationchange', onResize, {
         signal: this.signal,
@@ -280,6 +297,9 @@
       this._pauseAutoPlay();
       this._intersectionObserver?.disconnect();
       this._intersectionObserver = null;
+      // Nothing reports the pointer or the focus leaving after a removal.
+      this._focusWithin = false;
+      this._hoverWithin = false;
     }
 
     // -----------------------------------------------------------------
@@ -322,6 +342,7 @@
      */
     _setRingWidth() {
       const width = this._items.offsetWidth;
+      this._layoutPending = width === 0;
       this._items.parentElement?.style.setProperty(
         '--vvjc-ring-width',
         String(width),
@@ -373,8 +394,10 @@
       }
 
       const theta = 360 / this._cellCount;
+      const ringWidth = this._items.offsetWidth;
+      this._layoutPending = this._layoutPending || ringWidth === 0;
       const radius = Math.round(
-        this._items.offsetWidth / 2 / Math.tan(Math.PI / this._cellCount),
+        ringWidth / 2 / Math.tan(Math.PI / this._cellCount),
       );
       const angle = theta * this._currentIndex * -1;
       // Inline, so it beats the stylesheet's reduced-motion rule; it must
@@ -413,7 +436,9 @@
      * Everything a slide change updates besides the geometry.
      *
      * Moved unchanged out of _updateSlide(), so both geometries share one
-     * counter, dots, announcer, progress, hash and arrows.
+     * counter, dots, announcer, progress and arrows. Not the page address:
+     * loading, a resize and autoplay come through here too, and only a move
+     * the visitor or a script asked for may change it.
      */
     _syncSlideState() {
       if (this._features.showSlideCounter && this._slideNumberEl) {
@@ -436,7 +461,6 @@
       ) {
         this._startProgress();
       }
-      this._updateDeepLinkHash();
       this._updateNavVisibility();
       this._writePatternState();
       this._syncCellTabStops();
@@ -716,10 +740,14 @@
     }
 
     _manualAdvance(direction) {
+      if (this._cellCount <= 1) {
+        return;
+      }
       if (this._style === 'coverflow') {
         // A step, not a heading: the ring's _direction would leave autoplay
         // running backwards after one Prev click.
         this._advanceSlide(direction);
+        this._updateDeepLinkHash();
         this._restartAutoPlay();
         return;
       }
@@ -734,6 +762,7 @@
       }
       this._direction = direction;
       this._advanceSlide();
+      this._updateDeepLinkHash();
       this._restartAutoPlay();
     }
 
@@ -748,6 +777,7 @@
       }
       this._currentIndex = targetIndex;
       this._updateSlide();
+      this._updateDeepLinkHash();
     }
 
     // -----------------------------------------------------------------
@@ -805,12 +835,30 @@
         this.addEventListener(
           'keydown',
           (event) => {
-            // A focused button, link or field keeps its own keys (Space,
-            // Enter, Home, End); only the carousel or a slide gets these.
+            // A browser shortcut, such as Alt+Left (Back), or editable text.
+            if (
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.target.isContentEditable
+            ) {
+              return;
+            }
+            // A focused button, link, field, tab or player keeps its own keys
+            // (Space, Enter, Home, End); only the carousel or a slide gets
+            // these. A slider uses all of them except Space.
             const control = event.target.closest(
-              'a[href], button, input, select, textarea, summary, [contenteditable="true"]',
+              'a[href], button, input, select, textarea, summary, [contenteditable="true"], [role="tab"], [role="slider"], audio, video',
             );
-            if (control && control !== this && this.contains(control)) {
+            const usesKey =
+              control?.getAttribute('role') !== 'slider' ||
+              (event.key !== ' ' && event.key !== 'Spacebar');
+            if (
+              control &&
+              control !== this &&
+              this.contains(control) &&
+              usesKey
+            ) {
               return;
             }
             switch (event.key) {
@@ -900,7 +948,9 @@
           'mouseleave',
           () => {
             this._hoverWithin = false;
-            this._resumeAutoPlay();
+            if (this._isInViewport && !document.hidden) {
+              this._resumeAutoPlay();
+            }
           },
           { signal: this.signal },
         );
@@ -908,31 +958,40 @@
     }
 
     _setupTouch() {
-      let startX = 0;
-      let endX = 0;
+      // The finger's start point; null when there is no swipe to measure.
+      let start = null;
       this.addEventListener(
         'touchstart',
         (e) => {
-          startX = e.touches[0].clientX;
+          // A second finger makes it a pinch, not a swipe.
+          const { clientX, clientY } = e.touches[0];
+          start = e.touches.length === 1 ? { clientX, clientY } : null;
         },
         { passive: true, signal: this.signal },
       );
       this.addEventListener(
-        'touchmove',
-        (e) => {
-          endX = e.touches[0].clientX;
+        'touchcancel',
+        () => {
+          start = null;
         },
         { passive: true, signal: this.signal },
       );
       this.addEventListener(
         'touchend',
-        () => {
-          const threshold = 50;
-          if (startX - endX > threshold) {
-            this._manualAdvance(this._isRTL ? -1 : 1);
-          } else if (endX - startX > threshold) {
-            this._manualAdvance(this._isRTL ? 1 : -1);
+        (e) => {
+          if (!start) {
+            return;
           }
+          const end = e.changedTouches[0];
+          const deltaX = end.clientX - start.clientX;
+          const deltaY = end.clientY - start.clientY;
+          start = null;
+          // A tap barely moves; a mostly vertical move is a page scroll.
+          if (Math.abs(deltaX) <= 50 || Math.abs(deltaX) <= Math.abs(deltaY)) {
+            return;
+          }
+          const toLeft = deltaX < 0;
+          this._manualAdvance(toLeft === this._isRTL ? -1 : 1);
         },
         { passive: true, signal: this.signal },
       );
@@ -1015,7 +1074,12 @@
 
     _startAutoPlay() {
       clearInterval(this._intervalId);
-      if (this._rotationDelay > 0 && !this._isPaused && !this._isHeld()) {
+      if (
+        this.isConnected &&
+        this._rotationDelay > 0 &&
+        !this._isPaused &&
+        !this._isHeld()
+      ) {
         this._intervalId = setInterval(() => {
           // A timer step is not announced; a visitor action is.
           this._setLiveRegions(false);
@@ -1024,6 +1088,18 @@
         if (this._features.showProgressBar || this._pattern) {
           this._startProgress();
         }
+      }
+    }
+
+    /**
+     * Starts autoplay after a script or a resize asked for it.
+     *
+     * Off screen it stays stopped: the viewport observer starts it when the
+     * carousel comes on screen.
+     */
+    _startAutoPlayOnScreen() {
+      if (this._isInViewport) {
+        this._startAutoPlay();
       }
     }
 
@@ -1042,9 +1118,8 @@
 
     _pauseAutoPlay() {
       clearInterval(this._intervalId);
-      if (this._features.showProgressBar) {
-        this._pauseProgress();
-      }
+      // A Pattern runs this clock without a progress bar too.
+      this._pauseProgress();
     }
 
     _resumeAutoPlay() {
@@ -1136,7 +1211,11 @@
     }
 
     _startProgress() {
-      if ((!this._progressBar && !this._pattern) || this._rotationDelay <= 0) {
+      if (
+        !this.isConnected ||
+        (!this._progressBar && !this._pattern) ||
+        this._rotationDelay <= 0
+      ) {
         return;
       }
       clearInterval(this._progressIntervalId);
@@ -1191,25 +1270,53 @@
         return;
       }
       this._deeplinkId = id;
+      const { signal } = this;
 
+      // TRUE when the address names a slide of this carousel.
       const apply = (hash) => {
-        if (!hash || !hash.startsWith(`#carousel3d-${id}-`)) {
-          return;
+        const prefix = `#carousel3d-${id}-`;
+        if (!hash || !hash.startsWith(prefix)) {
+          return false;
         }
-        const slideNumber = parseInt(hash.split('-').pop(), 10);
-        if (
-          !Number.isFinite(slideNumber) ||
-          slideNumber < 1 ||
-          slideNumber > this._cellCount
-        ) {
-          return;
+        // Text after the number is fine (`#carousel3d-gallery-2?utm_source=x`),
+        // except more of a name and its number: `#carousel3d-gallery-2-3`
+        // belongs to the identifier `gallery-2`. Same rule as wireDeeplink() in
+        // vvj_core.
+        const match = /^(\d+)(?![\w-]*-\d)/.exec(hash.slice(prefix.length));
+        if (!match) {
+          return false;
+        }
+        const slideNumber = parseInt(match[1], 10);
+        if (slideNumber < 1 || slideNumber > this._cellCount) {
+          return false;
         }
         this._goToSlideIndex(slideNumber - 1);
+        return true;
       };
 
-      apply(window.location.hash);
-      window.addEventListener('hashchange', () => apply(window.location.hash), {
+      if (!this._addressRead) {
+        this._addressRead = true;
+        apply(window.location.hash);
+      }
+      // Following a link is a visitor action, so it is announced. The slide it
+      // opened gets its full time.
+      const follow = () => {
+        this._setLiveRegions(true);
+        if (apply(window.location.hash)) {
+          this._pauseAutoPlay();
+          this._startAutoPlayOnScreen();
+        }
+      };
+      window.addEventListener('hashchange', follow, {
         signal: this.signal,
+      });
+      // VVJ Core 2.1.0 does not have this helper yet.
+      Drupal.Vvj.onRepeatedDeeplink?.(signal, () => {
+        if (
+          window.location.hash !== `#carousel3d-${id}-${this._currentIndex + 1}`
+        ) {
+          follow();
+        }
       });
     }
 
@@ -1227,7 +1334,27 @@
     // Public API.
     // -----------------------------------------------------------------
 
+    /**
+     * Sets the carousel up now if it has not been on screen yet.
+     *
+     * Setup waits for the screen, but a script may call a public method
+     * earlier. An element outside the page is left alone: its timers would
+     * never be cleaned up.
+     *
+     * @return {boolean}
+     *   TRUE when it is in the page and has slides to act on.
+     */
+    _ensureReady() {
+      if (this.isConnected) {
+        this._hydrate();
+      }
+      return this.isConnected && this._cellCount > 0;
+    }
+
     goToSlide(slideIndex) {
+      if (!this._ensureReady()) {
+        return false;
+      }
       if (slideIndex < 1 || slideIndex > this._cellCount) {
         // eslint-disable-next-line no-console
         console.warn(
@@ -1236,40 +1363,42 @@
         return false;
       }
       this._goToSlideIndex(slideIndex - 1);
-      if (!this._isPaused && this._rotationDelay > 0) {
-        this._startAutoPlay();
-      }
+      this._startAutoPlayOnScreen();
       return true;
     }
 
     getCurrentSlide() {
+      this._ensureReady();
       return this._currentIndex + 1;
     }
 
     getTotalSlides() {
+      this._ensureReady();
       return this._cellCount;
     }
 
     nextSlide() {
+      if (!this._ensureReady()) {
+        return false;
+      }
       const next = (this._currentIndex + 1) % this._cellCount;
       this._goToSlideIndex(next);
-      if (!this._isPaused && this._rotationDelay > 0) {
-        this._startAutoPlay();
-      }
+      this._startAutoPlayOnScreen();
       return true;
     }
 
     prevSlide() {
+      if (!this._ensureReady()) {
+        return false;
+      }
       const prev = (this._currentIndex - 1 + this._cellCount) % this._cellCount;
       this._goToSlideIndex(prev);
-      if (!this._isPaused && this._rotationDelay > 0) {
-        this._startAutoPlay();
-      }
+      this._startAutoPlayOnScreen();
       return true;
     }
 
     pause() {
-      if (this._isPaused) {
+      if (!this._ensureReady() || this._isPaused) {
         return false;
       }
       this._isPaused = true;
@@ -1279,13 +1408,13 @@
     }
 
     resume() {
-      if (!this._isPaused || this._rotationDelay <= 0) {
+      if (!this._isHydrated || !this._isPaused || this._rotationDelay <= 0) {
         return false;
       }
       this._isPaused = false;
       this._focusWithin = false;
       this._hoverWithin = false;
-      this._startAutoPlay();
+      this._startAutoPlayOnScreen();
       this._updatePlayPauseButton(false);
       return true;
     }

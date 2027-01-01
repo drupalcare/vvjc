@@ -521,8 +521,8 @@
   outline-offset: 2px;
 }
 
-:where(html[dir="rtl"]) :where(.vvjc-nav-inner) :where(.prev-arrow) svg,
-:where(html[dir="rtl"]) :where(.vvjc-nav-inner) :where(.next-arrow) svg {
+:where(.vvjc-nav-inner:dir(rtl)) :where(.prev-arrow) svg,
+:where(.vvjc-nav-inner:dir(rtl)) :where(.next-arrow) svg {
   transform: rotate(180deg);
 }
 

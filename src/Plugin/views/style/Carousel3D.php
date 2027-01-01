@@ -8,6 +8,7 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\views\Attribute\ViewsStyle;
+use Drupal\views\Views;
 use Drupal\vvj_core\Plugin\views\style\VvjStylePluginBase;
 use Drupal\vvjc\VvjcConstants;
 
@@ -633,15 +634,23 @@ class Carousel3D extends VvjStylePluginBase {
       return;
     }
 
-    $form['warning_message'] = [
-      '#type' => 'markup',
-      '#markup' => '<div class="messages messages--warning">' . $this->t(
+    // The example is optional config, so a site may not have it.
+    $message = Views::getView($example_id) !== NULL
+      ? $this->t(
         'Note: It is recommended to limit the number of items to 30 for optimal performance. To see an example, check the @example view by clicking <a href="@url">here</a> to edit it.',
         [
           '@example' => $example_id,
           '@url' => Url::fromRoute('entity.view.edit_form', ['view' => $example_id])->toString(),
         ],
-      ) . '</div>',
+      )
+      : $this->t(
+        'Note: It is recommended to limit the number of items to 30 for optimal performance. To learn more, visit the <a href=":url">vvjc project page</a>.',
+        [':url' => Url::fromUri('https://www.drupal.org/project/vvjc')->toString()],
+      );
+
+    $form['warning_message'] = [
+      '#type' => 'markup',
+      '#markup' => '<div class="messages messages--warning">' . $message . '</div>',
       '#weight' => -50,
     ];
   }

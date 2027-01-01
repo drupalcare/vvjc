@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Touch: a tap no longer moves the carousel, so links and buttons in it work as expected. A swipe is measured from where the finger lands to where it lifts, and a mostly vertical move scrolls the page only.
+- Deep linking: the page address changes only when the visitor or a script moves the slides, never while loading, on a resize or on an autoplay step, so another link in the address (`#prices`) is kept.
+- JavaScript API: `goToSlide()`, `nextSlide()`, `prevSlide()` and the other methods work before a carousel has been on screen. They used to refuse or stop with an error. The first call may also come while it is inside a closed tab or accordion: the layout is measured again when it is shown.
+- Deep linking: clicking the same page link again opens its slide again after autoplay has moved on. This needs a VVJ Core release newer than 2.1.0.
+- Deep linking: two carousels with names that start alike, such as `gallery` and `gallery-2`, no longer react to each other's address.
+- Deep linking: a slide opened from a page link stays for its full time before autoplay goes on.
+- Accessibility: a slide opened from a page link is announced to screen readers after autoplay has moved on.
+- Keyboard: a key pressed with Alt, Ctrl or Command is left to the browser, for example Alt+Left to go back.
+- Right-to-left pages: a left-to-right carousel inside one follows its own direction for keys, swipes and arrow icons.
+- JavaScript API: a call on a carousel off screen no longer starts the timer before it is on screen, and the methods that move, pause or resume a carousel return `false` when it is no longer in the page.
+- A carousel removed from the page during setup or just after a resize no longer leaves timers or listeners behind.
+- The ring keeps its slide when the window changes its width, for example when a phone is turned. It went back to the first slide.
+- Autoplay no longer starts off screen when the pointer leaves the carousel.
+- Autoplay goes on when a script moves the carousel in the page while the pointer or the focus is inside.
+- Keyboard: a focused audio or video player, tab, slider or editable text in a slide keeps its own keys.
+- **Row class** works: the class is printed on each slide. Tokens in it, and keeping it when the format settings are saved, need a VVJ Core release newer than 2.1.0. A site with its own copy of `views-view-vvjc.html.twig` must add the row attributes to that copy, as in the module's template.
+- The format settings link to the example view only when the site has it, otherwise to the project page.
+
 ## [2.1.1] — 2026-12-31
 
 ### Fixed
