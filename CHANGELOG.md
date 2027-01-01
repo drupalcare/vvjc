@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- VVJ Core 2.1.1 or newer is required. Composer updates it together with this module.
+
 ### Fixed
 
 - Touch: a tap no longer moves the carousel, so links and buttons in it work as expected. A swipe is measured from where the finger lands to where it lifts, and a mostly vertical move scrolls the page only.

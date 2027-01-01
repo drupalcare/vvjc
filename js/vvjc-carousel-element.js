@@ -1307,9 +1307,7 @@
           this._startAutoPlayOnScreen();
         }
       };
-      window.addEventListener('hashchange', follow, {
-        signal: this.signal,
-      });
+      window.addEventListener('hashchange', follow, { signal });
       // VVJ Core 2.1.0 does not have this helper yet.
       Drupal.Vvj.onRepeatedDeeplink?.(signal, () => {
         if (
