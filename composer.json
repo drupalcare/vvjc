@@ -3,7 +3,7 @@
     "description": "Provides a Vanilla Javascript 3D Carousel format for Views. v2 builds on the vvj_core foundation.",
     "type": "drupal-module",
     "license": "GPL-2.0-or-later",
-    "minimum-stability": "stable",
+    "minimum-stability": "dev",
     "prefer-stable": true,
     "authors": [
         {
